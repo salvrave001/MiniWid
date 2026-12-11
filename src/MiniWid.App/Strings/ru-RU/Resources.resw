@@ -87,4 +87,7 @@
   <data name="TrayTooltip" xml:space="preserve">
     <value>MiniWid — статус батареи</value>
   </data>
+  <data name="ShowInNotificationArea" xml:space="preserve">
+    <value>В области уведомлений</value>
+  </data>
 </root>

@@ -1,6 +1,17 @@
 using System.Runtime.InteropServices;
+using MiniWid.Core.Models;
 
 namespace MiniWid.App.Services;
+
+internal readonly record struct TrayDeviceStatus(
+    string Id,
+    string Name,
+    DeviceKind Kind,
+    int? Percent,
+    bool IsCharging,
+    bool IsAsleep,
+    string PercentText,
+    string Status);
 
 internal sealed class TrayIconService : IDisposable
 {
@@ -27,8 +38,10 @@ internal sealed class TrayIconService : IDisposable
 
     private readonly IntPtr _hwnd;
     private readonly uint _id = 1;
+    private readonly Dictionary<string, DeviceSlot> _devices = new(StringComparer.Ordinal);
     private IntPtr _icon;
     private bool _added;
+    private uint _nextDeviceId = 2;
 
     public TrayIconService(IntPtr hwnd, string iconPath, string tooltip)
     {
@@ -39,11 +52,83 @@ internal sealed class TrayIconService : IDisposable
 
     public void UpdateTooltip(string tooltip) => AddOrUpdate(tooltip);
 
+    public void SyncDevices(IReadOnlyList<TrayDeviceStatus> devices)
+    {
+        var keep = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var device in devices)
+        {
+            if (string.IsNullOrWhiteSpace(device.Id) || !keep.Add(device.Id))
+            {
+                continue;
+            }
+
+            var signature = $"{device.Kind}|{device.Percent}|{device.IsCharging}|{device.IsAsleep}";
+            var tooltip = DeviceTooltip(device);
+            if (_devices.TryGetValue(device.Id, out var slot))
+            {
+                if (slot.Signature != signature)
+                {
+                    var icon = TrayGlyph.Create(device.Kind, device.Percent, device.IsCharging, device.IsAsleep);
+                    if (icon != IntPtr.Zero)
+                    {
+                        var previous = slot.Icon;
+                        slot.Icon = icon;
+                        slot.Signature = signature;
+                        Notify(NimModify, slot.IconId, icon, tooltip);
+                        if (previous != IntPtr.Zero)
+                        {
+                            DestroyIcon(previous);
+                        }
+                    }
+                }
+                else if (!string.Equals(slot.Tooltip, tooltip, StringComparison.Ordinal))
+                {
+                    Notify(NimModify, slot.IconId, slot.Icon, tooltip);
+                }
+
+                slot.Tooltip = tooltip;
+                continue;
+            }
+
+            var created = TrayGlyph.Create(device.Kind, device.Percent, device.IsCharging, device.IsAsleep);
+            if (created == IntPtr.Zero)
+            {
+                continue;
+            }
+
+            var iconId = _nextDeviceId++;
+            if (!Notify(NimAdd, iconId, created, tooltip))
+            {
+                DestroyIcon(created);
+                continue;
+            }
+
+            SetVersion(iconId, created, tooltip);
+            _devices[device.Id] = new DeviceSlot
+            {
+                IconId = iconId,
+                Icon = created,
+                Signature = signature,
+                Tooltip = tooltip
+            };
+        }
+
+        foreach (var stale in _devices.Keys.Where(id => !keep.Contains(id)).ToArray())
+        {
+            RemoveDevice(stale);
+        }
+    }
+
     public void Dispose()
     {
+        foreach (var id in _devices.Keys.ToArray())
+        {
+            RemoveDevice(id);
+        }
+
         if (_added)
         {
-            var data = CreateData(string.Empty);
+            var data = CreateData(_id, _icon, string.Empty);
             Shell_NotifyIcon(NimDelete, ref data);
             _added = false;
         }
@@ -63,37 +148,80 @@ internal sealed class TrayIconService : IDisposable
 
     private void AddOrUpdate(string tooltip)
     {
-        var data = CreateData(tooltip);
         if (_added)
         {
-            Shell_NotifyIcon(NimModify, ref data);
+            Notify(NimModify, _id, _icon, tooltip);
             return;
         }
 
-        if (!Shell_NotifyIcon(NimAdd, ref data))
+        if (!Notify(NimAdd, _id, _icon, tooltip))
         {
             return;
         }
 
         _added = true;
+        SetVersion(_id, _icon, tooltip);
+    }
+
+    private void RemoveDevice(string id)
+    {
+        if (!_devices.Remove(id, out var slot))
+        {
+            return;
+        }
+
+        var data = CreateData(slot.IconId, slot.Icon, string.Empty);
+        Shell_NotifyIcon(NimDelete, ref data);
+        if (slot.Icon != IntPtr.Zero)
+        {
+            DestroyIcon(slot.Icon);
+        }
+    }
+
+    private bool Notify(uint message, uint id, IntPtr icon, string tooltip)
+    {
+        var data = CreateData(id, icon, tooltip);
+        return Shell_NotifyIcon(message, ref data);
+    }
+
+    private void SetVersion(uint id, IntPtr icon, string tooltip)
+    {
+        var data = CreateData(id, icon, tooltip);
         data.uVersion = NotifyIconVersion4;
         Shell_NotifyIcon(NimSetVersion, ref data);
     }
 
-    private NOTIFYICONDATAW CreateData(string tooltip)
+    private static string DeviceTooltip(TrayDeviceStatus device)
+    {
+        var name = device.Name.Length > 80 ? device.Name[..80] : device.Name;
+        var text = string.IsNullOrWhiteSpace(device.Status)
+            ? $"{name} — {device.PercentText}"
+            : $"{name} — {device.PercentText}{Environment.NewLine}{device.Status}";
+        return text.Length > 127 ? text[..127] : text;
+    }
+
+    private NOTIFYICONDATAW CreateData(uint id, IntPtr icon, string tooltip)
     {
         return new NOTIFYICONDATAW
         {
             cbSize = Marshal.SizeOf<NOTIFYICONDATAW>(),
             hWnd = _hwnd,
-            uID = _id,
+            uID = id,
             uFlags = NifMessage | NifIcon | NifTip | NifShowTip,
             uCallbackMessage = WmTrayIcon,
-            hIcon = _icon,
+            hIcon = icon,
             szTip = tooltip.Length > 127 ? tooltip[..127] : tooltip,
             szInfo = string.Empty,
             szInfoTitle = string.Empty
         };
+    }
+
+    private sealed class DeviceSlot
+    {
+        public uint IconId { get; init; }
+        public IntPtr Icon { get; set; }
+        public string Signature { get; set; } = string.Empty;
+        public string Tooltip { get; set; } = string.Empty;
     }
 
     private static IntPtr LoadTrayIcon(string iconPath)

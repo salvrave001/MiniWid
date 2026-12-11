@@ -56,9 +56,22 @@ public sealed partial class MainWindow : Window
         Root.Loaded += Root_Loaded;
     }
 
+    public void HideForNotificationArea()
+    {
+        if (_settings.ShowInNotificationArea)
+        {
+            AppWindow.Hide();
+        }
+    }
+
     private async void Root_Loaded(object sender, RoutedEventArgs e)
     {
         InstallTray();
+        if (_settings.ShowInNotificationArea)
+        {
+            AppWindow.Hide();
+        }
+
         await RefreshDevicesAsync();
     }
 
@@ -495,6 +508,7 @@ public sealed partial class MainWindow : Window
         DeviceList.Visibility = _viewModel.IsEmpty ? Visibility.Collapsed : Visibility.Visible;
         ResizeToContent(_viewModel.Devices.Count);
         _tray?.UpdateTooltip(BuildTrayTooltip());
+        UpdateDeviceTrayIcons();
     }
 
     private void ResizeToContent(int count)
@@ -524,6 +538,8 @@ public sealed partial class MainWindow : Window
         ThemeWindowsDarkItem.Text = _resources["ThemeWindowsDark"];
         ThemeWindowsLightItem.Text = _resources["ThemeWindowsLight"];
         AlwaysOnTopItem.Text = _resources["AlwaysOnTop"];
+        ShowInTrayItem.Text = _resources["ShowInNotificationArea"];
+        TrayModeItem.Text = _resources["ShowInNotificationArea"];
         ShowThisPcItem.Text = _resources["ShowThisPc"];
         StartWithWindowsItem.Text = _resources["StartWithWindows"];
         PollMenu.Text = _resources["PollHeader"];
@@ -548,6 +564,8 @@ public sealed partial class MainWindow : Window
         SizeMiniItem.IsChecked = _settings.Size == WidgetSize.Mini;
         SizeNanoItem.IsChecked = _settings.Size == WidgetSize.Nano;
         AlwaysOnTopItem.IsChecked = _settings.AlwaysOnTop;
+        ShowInTrayItem.IsChecked = _settings.ShowInNotificationArea;
+        TrayModeItem.IsChecked = _settings.ShowInNotificationArea;
         ShowThisPcItem.IsChecked = _settings.ShowThisPc;
         StartWithWindowsItem.IsChecked = _settings.StartWithWindows;
         Poll15Item.IsChecked = _settings.PollIntervalSeconds == 15;
@@ -573,6 +591,27 @@ public sealed partial class MainWindow : Window
             _settings.Size = WidgetSize.Normalize(size);
             _settingsStore.Save(_settings);
             ApplyTheme();
+        }
+    }
+
+    private void ShowInTray_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is ToggleMenuFlyoutItem item)
+        {
+            _settings.ShowInNotificationArea = item.IsChecked;
+        }
+
+        ShowInTrayItem.IsChecked = _settings.ShowInNotificationArea;
+        TrayModeItem.IsChecked = _settings.ShowInNotificationArea;
+        _settingsStore.Save(_settings);
+        UpdateDeviceTrayIcons();
+        if (_settings.ShowInNotificationArea)
+        {
+            AppWindow.Hide();
+        }
+        else
+        {
+            ShowWidget();
         }
     }
 
@@ -699,12 +738,38 @@ public sealed partial class MainWindow : Window
         var origin = AppWindow.Position;
         var x = (screenX - origin.X) / scale;
         var y = (screenY - origin.Y) / scale;
+        TrayModeItem.IsChecked = _settings.ShowInNotificationArea;
         TrayMenu.ShowAt(Root, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions
         {
             Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.TopEdgeAlignedLeft,
             Position = new Windows.Foundation.Point(x, y),
             ShowMode = Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowMode.Standard
         });
+    }
+
+    private void UpdateDeviceTrayIcons()
+    {
+        if (_tray is null)
+        {
+            return;
+        }
+
+        _tray.SyncDevices(_settings.ShowInNotificationArea ? BuildTrayDevices() : []);
+    }
+
+    private List<TrayDeviceStatus> BuildTrayDevices()
+    {
+        return _viewModel.Devices
+            .Select(device => new TrayDeviceStatus(
+                device.Id,
+                device.Name,
+                device.Kind,
+                device.Percent,
+                device.IsCharging,
+                device.IsAsleep,
+                device.PercentText,
+                device.Status))
+            .ToList();
     }
 
     private string BuildTrayTooltip()

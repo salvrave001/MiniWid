@@ -24,8 +24,10 @@ public sealed class DeviceRowViewModel
         string fillWarn,
         string fillLow)
     {
+        Id = device.Id;
         Name = device.IsSystem ? thisPc : device.Name;
         Kind = device.Kind;
+        IsAsleep = device.IsAsleep;
         Glyph = device.Kind switch
         {
             DeviceKind.Laptop => "\uE7F8",
@@ -65,8 +67,10 @@ public sealed class DeviceRowViewModel
         (PhotoScale, PhotoOffsetX) = DeviceArt.Layout(Name, Kind);
     }
 
+    public string Id { get; }
     public string Name { get; }
     public DeviceKind Kind { get; }
+    public bool IsAsleep { get; }
     public string Glyph { get; }
     public int? Percent { get; }
     public string PercentText { get; }
