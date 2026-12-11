@@ -1,0 +1,28 @@
+name: Portable exe
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - cursor/notification-area-devices-eb08
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish portable build
+        shell: pwsh
+        run: ./publish-portable.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MiniWid-portable
+          path: MiniWid-portable
+          if-no-files-found: error
+          retention-days: 14
