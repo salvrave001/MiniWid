@@ -10,6 +10,7 @@ public sealed class AppSettings
     public int PollIntervalSeconds { get; set; } = 30;
     public bool ShowThisPc { get; set; } = true;
     public bool StartWithWindows { get; set; }
+    public bool ShowInNotificationArea { get; set; }
     public int WindowX { get; set; } = int.MinValue;
     public int WindowY { get; set; } = int.MinValue;
 }

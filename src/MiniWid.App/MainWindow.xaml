@@ -137,6 +137,10 @@
                     x:Name="TrayHideItem"
                     Click="TrayHide_Click"
                     Text="Hide widget" />
+                <ToggleMenuFlyoutItem
+                    x:Name="TrayModeItem"
+                    Click="ShowInTray_Click"
+                    Text="Notification area" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem
                     x:Name="TrayExitItem"
@@ -435,6 +439,10 @@
                                 x:Name="AlwaysOnTopItem"
                                 Click="AlwaysOnTop_Click"
                                 Text="Always on top" />
+                            <ToggleMenuFlyoutItem
+                                x:Name="ShowInTrayItem"
+                                Click="ShowInTray_Click"
+                                Text="Notification area" />
                             <ToggleMenuFlyoutItem
                                 x:Name="ShowThisPcItem"
                                 Click="ShowThisPc_Click"
